@@ -206,6 +206,17 @@ class REM_Kyero_Exporter {
 		$country  = $this->text( REM_WPAI_Helpers::property_country_name( $post_id ) );
 		$type     = REM_Kyero_Settings::kyero_type( $meta( 'property_type' ) );
 
+		// Kyero only accepts YouTube/Vimeo in <video_url>; other links (e.g. a
+		// self-hosted panorama) go to <virtual_tour_url> when that is free.
+		$video = $this->url( $field( 'video_url' ) );
+		$tour  = $this->url( $field( 'virtual_tour_url' ) );
+		if ( '' !== $video && ! self::is_kyero_video( $video ) ) {
+			if ( '' === $tour ) {
+				$tour = $video;
+			}
+			$video = '';
+		}
+
 		$data = array(
 			'id'             => $post_id,
 			'date'           => get_post_modified_time( 'Y-m-d H:i:s', false, $post ),
@@ -220,10 +231,7 @@ class REM_Kyero_Exporter {
 			'town'           => '' !== $town ? $town : $s['default_town'],
 			'province'       => '' !== $province ? $province : $s['default_province'],
 			'country'        => '' !== $country ? $country : $s['default_country'],
-			'location'       => array(
-				'latitude'  => $this->coordinate( $meta( 'property_latitude' ) ),
-				'longitude' => $this->coordinate( $meta( 'property_longitude' ) ),
-			),
+			'location'       => $this->location( $meta( 'property_latitude' ), $meta( 'property_longitude' ) ),
 			'location_detail' => $this->text( $field( 'location_detail' ) ),
 			'beds'           => (string) absint( REM_WPAI_Helpers::to_number( $meta( 'property_bedrooms' ) ) ),
 			'baths'          => (string) absint( REM_WPAI_Helpers::to_number( $meta( 'property_bathrooms' ) ) ),
@@ -234,8 +242,8 @@ class REM_Kyero_Exporter {
 			),
 			'energy_rating'  => $this->energy( $field( 'consumption' ), $field( 'emissions' ) ),
 			'url'            => array(),
-			'video_url'      => $this->url( $field( 'video_url' ) ),
-			'virtual_tour_url' => $this->url( $field( 'virtual_tour_url' ) ),
+			'video_url'      => $video,
+			'virtual_tour_url' => $tour,
 			'catastral'      => $this->text( $field( 'catastral' ) ),
 			'desc'           => array(),
 			'features'       => array( 'feature' => array_values( array_filter( array_map( array( $this, 'text' ), $features ), 'strlen' ) ) ),
@@ -651,14 +659,56 @@ class REM_Kyero_Exporter {
 	}
 
 	/**
-	 * Latitude/longitude with dot decimals.
+	 * <location> with both coordinates, or nothing: Kyero rejects one without the other.
 	 *
-	 * @param mixed $value Raw value.
+	 * @param mixed $lat Raw latitude (may also hold "lat, lng").
+	 * @param mixed $lng Raw longitude.
+	 * @return array
+	 */
+	private function location( $lat, $lng ) {
+		$lat = trim( (string) $lat );
+		$lng = trim( (string) $lng );
+		if ( '' === $lng && preg_match( '/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/', $lat, $m ) ) {
+			$lat = $m[1];
+			$lng = $m[2];
+		}
+		$lat = $this->coordinate( $lat, 90 );
+		$lng = $this->coordinate( $lng, 180 );
+		if ( '' === $lat || '' === $lng ) {
+			return array();
+		}
+		return array(
+			'latitude'  => $lat,
+			'longitude' => $lng,
+		);
+	}
+
+	/**
+	 * Coordinate with dot decimals, within -$max..$max.
+	 *
+	 * @param string $value Raw value.
+	 * @param int    $max   Absolute limit (90 or 180).
 	 * @return string
 	 */
-	private function coordinate( $value ) {
-		$value = str_replace( ',', '.', trim( (string) $value ) );
-		return is_numeric( $value ) ? $value : '';
+	private function coordinate( $value, $max ) {
+		$value = trim( $value );
+		if ( false === strpos( $value, '.' ) && 1 === substr_count( $value, ',' ) ) {
+			$value = str_replace( ',', '.', $value );
+		}
+		if ( ! is_numeric( $value ) || abs( (float) $value ) > $max || 0.0 === (float) $value ) {
+			return '';
+		}
+		return $value;
+	}
+
+	/**
+	 * Does a URL match Kyero's <video_url> pattern (YouTube or Vimeo)?
+	 *
+	 * @param string $url URL.
+	 * @return bool
+	 */
+	public static function is_kyero_video( $url ) {
+		return (bool) preg_match( '#^https?://.*(youtu\.?be|vimeo).*(/|=).+$#', (string) $url );
 	}
 
 	/**
