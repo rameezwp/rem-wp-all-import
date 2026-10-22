@@ -3,7 +3,7 @@
  * Plugin Name: Real Estate Manager Importer for WP All Import
  * Description: Import property listings into Real Estate Manager using WP All Import, and export them as a Kyero v3 XML feed.
  * Plugin URI: https://webcodingplace.com/real-estate-manager-wordpress-plugin/
- * Version: 2.0
+ * Version: 2.0.1
  * Author: WebCodingPlace
  * Author URI: https://webcodingplace.com/
  * License: GPLv2 or later
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'REM_WPAI_VERSION', '2.0' );
+define( 'REM_WPAI_VERSION', '2.0.1' );
 define( 'REM_WPAI_FILE', __FILE__ );
 define( 'REM_WPAI_PATH', plugin_dir_path( __FILE__ ) );
 

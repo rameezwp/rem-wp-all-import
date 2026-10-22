@@ -392,7 +392,7 @@ class REM_Kyero_Exporter {
 
 		$images = array();
 		foreach ( array_unique( $ids ) as $att_id ) {
-			$url = wp_get_attachment_url( $att_id );
+			$url = self::image_url( $att_id );
 			if ( ! $url ) {
 				continue;
 			}
@@ -405,6 +405,87 @@ class REM_Kyero_Exporter {
 			}
 		}
 		return $images;
+	}
+
+	/**
+	 * Image URL in a format Kyero accepts (gif, jpg, png).
+	 *
+	 * Other formats (WebP, AVIF...) are converted once to a JPEG copy stored
+	 * next to the original and reused on later builds.
+	 *
+	 * @param int $att_id Attachment ID.
+	 * @return string URL, or '' when no usable image exists.
+	 */
+	public static function image_url( $att_id ) {
+		$url = wp_get_attachment_url( $att_id );
+		if ( ! $url ) {
+			return '';
+		}
+		// Kyero matches the whole URL against *.ext, so drop query strings.
+		$url = strtok( $url, '?#' );
+		if ( self::is_kyero_image( $url ) ) {
+			return $url;
+		}
+
+		// WordPress keeps the uploaded original when it generates a scaled/converted copy.
+		if ( function_exists( 'wp_get_original_image_url' ) ) {
+			$original = wp_get_original_image_url( $att_id );
+			if ( $original && self::is_kyero_image( strtok( $original, '?#' ) ) ) {
+				return strtok( $original, '?#' );
+			}
+		}
+
+		$source = get_attached_file( $att_id );
+		if ( ! $source || ! file_exists( $source ) ) {
+			return '';
+		}
+
+		$uploads = wp_get_upload_dir();
+		$cached  = get_post_meta( $att_id, '_rem_kyero_jpeg', true );
+		$target  = $cached ? trailingslashit( $uploads['basedir'] ) . $cached : '';
+
+		if ( ! $target || ! file_exists( $target ) || filemtime( $target ) < filemtime( $source ) ) {
+			$editor = wp_get_image_editor( $source );
+			if ( is_wp_error( $editor ) ) {
+				return '';
+			}
+			$max = (int) apply_filters( 'rem_kyero_converted_image_max_size', 2048 );
+			if ( $max > 0 ) {
+				$editor->resize( $max, $max, false );
+			}
+			$target = preg_replace( '/\.[^.\/]+$/', '', $source ) . '-kyero.jpg';
+			$saved  = $editor->save( $target, 'image/jpeg' );
+			if ( is_wp_error( $saved ) || empty( $saved['path'] ) ) {
+				return '';
+			}
+			$target = $saved['path'];
+			update_post_meta( $att_id, '_rem_kyero_jpeg', _wp_relative_upload_path( $target ) );
+		}
+
+		return trailingslashit( $uploads['baseurl'] ) . str_replace( '\\', '/', _wp_relative_upload_path( $target ) );
+	}
+
+	/**
+	 * Does a URL end in an extension the Kyero schema accepts?
+	 *
+	 * @param string $url URL.
+	 * @return bool
+	 */
+	private static function is_kyero_image( $url ) {
+		return (bool) preg_match( '/\.(gif|jpe?g|png)$/i', (string) $url );
+	}
+
+	/**
+	 * Remove the JPEG copy when its attachment is deleted.
+	 *
+	 * @param int $att_id Attachment ID.
+	 */
+	public static function delete_converted_image( $att_id ) {
+		$cached = get_post_meta( $att_id, '_rem_kyero_jpeg', true );
+		if ( $cached ) {
+			$uploads = wp_get_upload_dir();
+			wp_delete_file( trailingslashit( $uploads['basedir'] ) . $cached );
+		}
 	}
 
 	/**

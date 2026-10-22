@@ -27,6 +27,7 @@ class REM_Kyero_Feed {
 		add_action( 'transitioned_post_status', array( __CLASS__, 'maybe_mark_stale_status' ), 10, 3 );
 		add_action( 'pmxi_after_xml_import', array( __CLASS__, 'mark_stale' ) );
 		add_action( 'update_option_' . REM_Kyero_Settings::OPTION, array( __CLASS__, 'mark_stale' ) );
+		add_action( 'delete_attachment', array( 'REM_Kyero_Exporter', 'delete_converted_image' ) );
 
 		if ( ! wp_next_scheduled( self::CRON_DAILY ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::CRON_DAILY );

@@ -47,6 +47,10 @@ Developer hooks: `rem_kyero_property_data` (change or skip a property), `rem_kye
 
 <h2 id="item-description__changelog">Changelog</h2>
 
+= 2.0.1 - 22 October 2026 =
+
+* Bug Fixed: Kyero feed failed validation for WebP (and other non JPG/PNG/GIF) images. They are now exported as a cached JPEG copy (max 2048px, filter `rem_kyero_converted_image_max_size`)
+
 = 2.0 - 21 October 2026 =
 
 * Feature Added: Kyero v3 XML feed export with secret feed URL, download, caching and automatic rebuilds
